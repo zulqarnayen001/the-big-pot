@@ -1,7 +1,7 @@
 /* Voices, music and small sounds. A line keeps its own clock, so captions and pictures move at the right speed even with the sound off. */
 (function () {
   "use strict";
-  var cache = {}, cur = null, muted = false, music = null, unlocked = false;
+  var cache = {}, cur = null, muted = false, music = null, songs = {}, unlocked = false;
   function file(lang, id) {                       // the clip for this line, or null when its figure has no recording yet
     var R = Rules.now, B = Rules.base, says = Text.says(id), odd = says.filter(function (k) { return R[k] !== B[k]; });
     if (!odd.length) return id;
@@ -39,15 +39,17 @@
       me.iv = setInterval(tick, 60); tick();
     });
   }
-  function song(on, vol) {
-    if (!music) { music = new Audio("assets/audio/music.mp3"); music.preload = "auto"; music.volume = 0; }
+  function song(on, vol, name) {                  // the story and the explainer each have their own music
+    if (on || !music) { var k = name || "music"; if (!songs[k]) { songs[k] = new Audio("assets/audio/" + k + ".mp3"); songs[k].preload = "auto"; songs[k].volume = 0; } if (music && music !== songs[k]) { clearInterval(music._iv); music.pause(); music.volume = 0; } music = songs[k]; }
     music.muted = muted; music._to = on ? (vol || .2) : 0; if (on && music.paused) music.play().catch(function () { });
     clearInterval(music._iv); music._iv = setInterval(function () { var d = music._to - music.volume; if (Math.abs(d) < .012) { music.volume = music._to; clearInterval(music._iv); if (!music._to) music.pause(); } else music.volume = Math.max(0, Math.min(1, music.volume + d * .18)); }, 60);
     return music;
   }
-  function fx(n, v) { if (muted) return; var a = new Audio("assets/audio/fx/" + n + ".mp3"); a.volume = v === undefined ? .5 : v; a.play().catch(function () { }); return a; }
+  var pool = {};                                  // small sounds are loaded once, then reused
+  function ready(n) { if (!pool[n]) { pool[n] = new Audio("assets/audio/fx/" + n + ".mp3"); pool[n].preload = "auto"; } return pool[n]; }
+  function fx(n, v) { if (muted) return; var a = ready(n); if (!a.paused && !a.ended) a = a.cloneNode(); a.volume = v === undefined ? .5 : v; try { a.currentTime = 0; } catch (e) { } a.play().catch(function () { }); return a; }
   window.Voice = {
-    say: say, stop: stop, info: info, file: file, el: el, caption: caption, song: song, fx: fx, get current() { return cur && cur.id; },
+    say: say, stop: stop, info: info, file: file, el: el, caption: caption, song: song, fx: fx, ready: ready, get current() { return cur && cur.id; },
     get muted() { return muted; }, set muted(v) { muted = !!v; if (cur && cur.a) cur.a.muted = muted; if (music) music.muted = muted; Object.keys(cache).forEach(function (k) { cache[k].muted = muted; }); }
   };
 })();
